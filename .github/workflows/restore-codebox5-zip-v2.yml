@@ -1,0 +1,439 @@
+name: Restore CodeBox 5 ZIP Export v2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: codebox5-restore-main
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Verify and restore reviewed app sources v2
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)"
+          git cat-file -e 8d8632384b6fbb90a2d463fbc44db4b1d38fb8e4^{commit}
+          python3 - <<'PYCODE'
+          import base64, hashlib, pathlib, subprocess, zlib
+
+          def tracked():
+              names = subprocess.check_output(['git','ls-files','-z','--','app']).decode().split('\0')
+              return {n: hashlib.sha256(pathlib.Path(n).read_bytes()).hexdigest() for n in names if n}
+
+          expected_current = {
+              'app/build.gradle': '22a0142c156fe4a10e9691c7c8d02d1f58161fd1ab89520878e87572f0e2d2b7',
+              'app/libs/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
+              'app/libs/bundletool-patched-1.18.2.jar': 'a896379aed54d1d7728e6b111e5e860f1f7c002ca658e84b4c59b65f0dcad84e',
+              'app/libs/enummapper-candidate.jar': '561914264309885c52f083c9fb556af62b16c4b2a6a8f9f23fb33ae2c74bac46',
+              'app/src/main/AndroidManifest.xml': 'd567bcb7c181f4dee53c803a3359c3fcedd0676e018d63c0a4359b8e366e947c',
+              'app/src/main/java/ru/codebox/app/CodeBoxAabBuilder.java': 'dddeffdca96aef8e23d2c9817a75438db1301f4e917d98bfd908d996efa6b8ef',
+              'app/src/main/java/ru/codebox/app/CodeBoxAabSigner.java': '38a787a79f809baf2322c70d9cb931fe764fd38d49fcd411ede7c66d88ce36c8',
+              'app/src/main/java/ru/codebox/app/CodeBoxAabValidator.java': '257e34cff2c60ceba290ddf6c3b62ce43eacfbf17b11b21b5ab72e8f7c3c9700',
+              'app/src/main/java/ru/codebox/app/CodeBoxAapt2Compiler.java': 'f9121a02143fb66031aba8ef8b4d01ee81e88bb596868fbddfefc4125dfe2a76',
+              'app/src/main/java/ru/codebox/app/CodeBoxAapt2Inspector.java': 'd93558e6f53408e462ccfdce849c5226ea06e84125776863318104e72692c3e5',
+              'app/src/main/java/ru/codebox/app/CodeBoxAndroidJarInstaller.java': '0b137447c9cf06e170e579de1fa77797ac7c7987c40ea68816994def5bd193de',
+              'app/src/main/java/ru/codebox/app/CodeBoxApkManifestPreparer.java': '3e463799243d2d4e0d26de421cf30e652677f95073a6f5e30f87a7786b26bf77',
+              'app/src/main/java/ru/codebox/app/CodeBoxApkPackager.java': '1205061dcdc888db32816bb8f09ebc3345bf440c0eed1d724c5a6c4a75f8c5cf',
+              'app/src/main/java/ru/codebox/app/CodeBoxApkSigner.java': 'af718de7c46488b050b74504ea90b4a6269da4f612ce9e3032ad2c7bc4c2483f',
+              'app/src/main/java/ru/codebox/app/CodeBoxApksBuilder.java': 'f08c9613dd169546302564985009fbe0691b1d64e0edab5e9e4e4c25b7b40536',
+              'app/src/main/java/ru/codebox/app/CodeBoxBuildActivity.java': 'b739b04052f956f6452dbf2ca68fd90d04c7177df1a705ce8efb996268c26b6c',
+              'app/src/main/java/ru/codebox/app/CodeBoxBuildManager.java': 'c03c18c3baaa44188e21b9e1c876fb8a9f9b291761a43e203b392a91c3e18003',
+              'app/src/main/java/ru/codebox/app/CodeBoxBundletoolCompiler.java': '9eaee3c4a47b49536d60e8b4c83e17962185a98072c73d60c7087bdac0dd097e',
+              'app/src/main/java/ru/codebox/app/CodeBoxD8Compiler.java': 'd297d3a3c75de91e715f9d0a69870f4e317549a565e4bf131f17dcf60a418656',
+              'app/src/main/java/ru/codebox/app/CodeBoxD8Inspector.java': '49a54e11cc9f74c7ec19ec0f288816eb353f08cdab306156271a2bd4b3d65aa9',
+              'app/src/main/java/ru/codebox/app/CodeBoxEcjCompiler.java': '73e11afba280d3123edd3921f7fad9a9069ac7914838b524d5fe7c313cbdeda5',
+              'app/src/main/java/ru/codebox/app/CodeBoxJavaCompiler.java': '97633ee1ea44596d509e30fb16be9b1ab0ad5412529c21de235b16d6382a644a',
+              'app/src/main/java/ru/codebox/app/CodeBoxProjectBuildValidator.java': 'f3feb142ea1c1dd0316b00d9f5c12fde2f5a18ac94a19b40e06ff0206f8c77c9',
+              'app/src/main/java/ru/codebox/app/CodeBoxProjectZipExporter.java': '457f584a6fba8989ce9f272b702acb15b7df77b7c5cf57ba04a7932a8b5d392d',
+              'app/src/main/java/ru/codebox/app/CodeBoxTabletExplorer.java': 'e592b1328f8c907340da3e8daf00743dddb2c358b39ff914ce8c0157c533e439',
+              'app/src/main/java/ru/codebox/app/CodeBoxTheme.java': '2ad31bce823d2fd25d4f86c761f7f30cc56e0d17b4636abffdc6267a38802082',
+              'app/src/main/java/ru/codebox/app/CodeBoxToolchainInspector.java': 'd74e887df3fe3912defb1c3d2da8f3dba5e1c69a4d9176961072066d5640ee17',
+              'app/src/main/java/ru/codebox/app/CodeBoxToolchainInstaller.java': 'a88632495d65a6d9370aabe704f8814d7950b1d1433ba51b534df8a54022f560',
+              'app/src/main/java/ru/codebox/app/CodeEditorActivity.java': '5dd690e36bfb8e35cff60519e1700764421be487caa4a31b1a70690581a5ee0f',
+              'app/src/main/java/ru/codebox/app/CodeLibraryActivity.java': '004412f7944f30f4ca0ea950c32aea52571de7c9b41cf46600188398b21ad276',
+              'app/src/main/java/ru/codebox/app/CodeLibraryManager.java': '90ff23ebb3941e1afc585c12773f1f8214763be102d0efc3348ef5ca87297742',
+              'app/src/main/java/ru/codebox/app/CodeSyntaxHighlighter.java': '0da187d30cdc0902ea0ee68ecd5ac9cf9dd2eacb63a544353e74b0ae6ec35a0a',
+              'app/src/main/java/ru/codebox/app/EditorHistoryManager.java': 'a66a20a725043009c768f9849a2bfb8935d297e446dfae4a1173a130b1837995',
+              'app/src/main/java/ru/codebox/app/EditorToolbar.java': '599281ed4ffa7fe4722181f1fc1410fe1696c5d3d1ddea9e2732d61cd8a0fbeb',
+              'app/src/main/java/ru/codebox/app/FileUtils.java': '113cbb3bb327929d72ca68841cddffccae513b3119cdbecdcb6e0bb2ef42fee4',
+              'app/src/main/java/ru/codebox/app/GradleProjectManager.java': 'eb5157ec3d161134b112f8a9a633188b4e19cfaae7a9748da72cad89e54455e9',
+              'app/src/main/java/ru/codebox/app/GraphicsEditorActivity.java': 'ca244234fa2ac18bd0977f595a0a1e650a069eeaf0d66a592d1d98dd25cddb34',
+              'app/src/main/java/ru/codebox/app/HomeScreen.java': '08536ca54f379cbc4343636f932615c605b06f24d4a95d7513be97f385b91ce5',
+              'app/src/main/java/ru/codebox/app/ImageViewerActivity.java': 'f651ef667e8bf5130757e537a18cef6cb4e0f7f9c208406a9307ec6538890775',
+              'app/src/main/java/ru/codebox/app/MainActivity.java': 'c9e9081c50a2cdf538587fb1a5b4418b86d857a5c427ada4a781381002704200',
+              'app/src/main/java/ru/codebox/app/ProjectActivity.java': '0c2d13ed3b8a7e5c54c223566c2eba37359c121b9a48ec7559a1d5332635c16d',
+              'app/src/main/java/ru/codebox/app/ProjectFileManager.java': '8cc539bbc113c9c4828b0e74aa7f8b9724bc0168f4fb645f2dddd241e0d61182',
+              'app/src/main/java/ru/codebox/app/ProjectManager.java': '96af2e1cb018fee76372b2bf5e1cc776d041a56f5be4d9a940c5798ca83de99c',
+              'app/src/main/java/ru/codebox/app/ProjectScreen.java': 'dbbd5b5085de14aad8f33f3b1ef6ea10d02e113f37881cee9f8c03b0516d95b4',
+              'app/src/main/java/ru/codebox/app/ProjectTemplates.java': 'cc99a81ca618b7af73ca217e5f95e535b639eed4a87679abff5f6a837677d44b',
+              'app/src/main/java/ru/codebox/app/ProjectTreeActivity.java': '3977582ee8196d8d357f1d1dd2b49895463ebea6c50cbc063124db924994b664',
+              'app/src/main/java/ru/codebox/app/ProjectTreeManager.java': 'd5669b00af031bb3dfe6df850246504c4a06000ac2214752ee2c2d8ebc3315d8',
+              'app/src/main/jniLibs/arm64-v8a/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
+              'app/src/main/jniLibs/arm64-v8a/libaapt2.so': '188eb2bc9ef1307d704b4f54443da3501ff2b8e45cb1f9854095779ef202675e',
+              'app/src/main/res/drawable/ic_launcher_background.xml': '392d5a4a9637fb255baba5210113710871a6c91b0a3e008d7a49d5214fd4b2ba',
+              'app/src/main/res/drawable/ic_launcher_foreground.xml': 'e1cb580f7a247ee027d4075ea3f4a3d2985660be928990b5205c4ec3316728f5',
+              'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml': '60ebdbb38e922661218f49178e2f0111ff2831120216dac408c94c31e6234326',
+              'app/src/main/res/xml/codebox_file_paths.xml': 'd4292fc40c4423ed0b718802625e0caae6d36a7f32c987e3be8594305765e12a',
+          }
+          expected_base = {
+              'app/build.gradle': '2a2941b08c278bb1b108c39aed75350dc394241e772c1963e4844c6f2cf68c29',
+              'app/libs/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
+              'app/libs/bundletool-patched-1.18.2.jar': 'a896379aed54d1d7728e6b111e5e860f1f7c002ca658e84b4c59b65f0dcad84e',
+              'app/libs/enummapper-candidate.jar': '561914264309885c52f083c9fb556af62b16c4b2a6a8f9f23fb33ae2c74bac46',
+              'app/src/main/AndroidManifest.xml': '938655f40f933b310700da9c06bf26540bfda5d98c80a838c7c6d3c82f8e7b81',
+              'app/src/main/java/ru/codebox/app/CodeBoxAabBuilder.java': 'dddeffdca96aef8e23d2c9817a75438db1301f4e917d98bfd908d996efa6b8ef',
+              'app/src/main/java/ru/codebox/app/CodeBoxAabSigner.java': '38a787a79f809baf2322c70d9cb931fe764fd38d49fcd411ede7c66d88ce36c8',
+              'app/src/main/java/ru/codebox/app/CodeBoxAabValidator.java': '257e34cff2c60ceba290ddf6c3b62ce43eacfbf17b11b21b5ab72e8f7c3c9700',
+              'app/src/main/java/ru/codebox/app/CodeBoxAapt2Compiler.java': 'f9121a02143fb66031aba8ef8b4d01ee81e88bb596868fbddfefc4125dfe2a76',
+              'app/src/main/java/ru/codebox/app/CodeBoxAapt2Inspector.java': 'd93558e6f53408e462ccfdce849c5226ea06e84125776863318104e72692c3e5',
+              'app/src/main/java/ru/codebox/app/CodeBoxAndroidJarInstaller.java': '0b137447c9cf06e170e579de1fa77797ac7c7987c40ea68816994def5bd193de',
+              'app/src/main/java/ru/codebox/app/CodeBoxApkManifestPreparer.java': '3e463799243d2d4e0d26de421cf30e652677f95073a6f5e30f87a7786b26bf77',
+              'app/src/main/java/ru/codebox/app/CodeBoxApkPackager.java': 'c32bbc718d22d6c84713c331035301d265284b64752a6af3f8214ca186ab104d',
+              'app/src/main/java/ru/codebox/app/CodeBoxApkSigner.java': 'af718de7c46488b050b74504ea90b4a6269da4f612ce9e3032ad2c7bc4c2483f',
+              'app/src/main/java/ru/codebox/app/CodeBoxApksBuilder.java': 'f08c9613dd169546302564985009fbe0691b1d64e0edab5e9e4e4c25b7b40536',
+              'app/src/main/java/ru/codebox/app/CodeBoxBuildActivity.java': 'b739b04052f956f6452dbf2ca68fd90d04c7177df1a705ce8efb996268c26b6c',
+              'app/src/main/java/ru/codebox/app/CodeBoxBuildManager.java': 'c03c18c3baaa44188e21b9e1c876fb8a9f9b291761a43e203b392a91c3e18003',
+              'app/src/main/java/ru/codebox/app/CodeBoxBundletoolCompiler.java': '9eaee3c4a47b49536d60e8b4c83e17962185a98072c73d60c7087bdac0dd097e',
+              'app/src/main/java/ru/codebox/app/CodeBoxD8Compiler.java': 'd297d3a3c75de91e715f9d0a69870f4e317549a565e4bf131f17dcf60a418656',
+              'app/src/main/java/ru/codebox/app/CodeBoxD8Inspector.java': '49a54e11cc9f74c7ec19ec0f288816eb353f08cdab306156271a2bd4b3d65aa9',
+              'app/src/main/java/ru/codebox/app/CodeBoxEcjCompiler.java': '73e11afba280d3123edd3921f7fad9a9069ac7914838b524d5fe7c313cbdeda5',
+              'app/src/main/java/ru/codebox/app/CodeBoxJavaCompiler.java': '97633ee1ea44596d509e30fb16be9b1ab0ad5412529c21de235b16d6382a644a',
+              'app/src/main/java/ru/codebox/app/CodeBoxProjectBuildValidator.java': 'f3feb142ea1c1dd0316b00d9f5c12fde2f5a18ac94a19b40e06ff0206f8c77c9',
+              'app/src/main/java/ru/codebox/app/CodeBoxTabletExplorer.java': 'e592b1328f8c907340da3e8daf00743dddb2c358b39ff914ce8c0157c533e439',
+              'app/src/main/java/ru/codebox/app/CodeBoxTheme.java': '2ad31bce823d2fd25d4f86c761f7f30cc56e0d17b4636abffdc6267a38802082',
+              'app/src/main/java/ru/codebox/app/CodeBoxToolchainInspector.java': 'd74e887df3fe3912defb1c3d2da8f3dba5e1c69a4d9176961072066d5640ee17',
+              'app/src/main/java/ru/codebox/app/CodeBoxToolchainInstaller.java': 'a88632495d65a6d9370aabe704f8814d7950b1d1433ba51b534df8a54022f560',
+              'app/src/main/java/ru/codebox/app/CodeEditorActivity.java': '5dd690e36bfb8e35cff60519e1700764421be487caa4a31b1a70690581a5ee0f',
+              'app/src/main/java/ru/codebox/app/CodeLibraryActivity.java': '004412f7944f30f4ca0ea950c32aea52571de7c9b41cf46600188398b21ad276',
+              'app/src/main/java/ru/codebox/app/CodeLibraryManager.java': '90ff23ebb3941e1afc585c12773f1f8214763be102d0efc3348ef5ca87297742',
+              'app/src/main/java/ru/codebox/app/CodeSyntaxHighlighter.java': '0da187d30cdc0902ea0ee68ecd5ac9cf9dd2eacb63a544353e74b0ae6ec35a0a',
+              'app/src/main/java/ru/codebox/app/EditorHistoryManager.java': 'a66a20a725043009c768f9849a2bfb8935d297e446dfae4a1173a130b1837995',
+              'app/src/main/java/ru/codebox/app/EditorToolbar.java': '599281ed4ffa7fe4722181f1fc1410fe1696c5d3d1ddea9e2732d61cd8a0fbeb',
+              'app/src/main/java/ru/codebox/app/FileUtils.java': '113cbb3bb327929d72ca68841cddffccae513b3119cdbecdcb6e0bb2ef42fee4',
+              'app/src/main/java/ru/codebox/app/GradleProjectManager.java': 'eb5157ec3d161134b112f8a9a633188b4e19cfaae7a9748da72cad89e54455e9',
+              'app/src/main/java/ru/codebox/app/GraphicsEditorActivity.java': 'ca244234fa2ac18bd0977f595a0a1e650a069eeaf0d66a592d1d98dd25cddb34',
+              'app/src/main/java/ru/codebox/app/HomeScreen.java': '08536ca54f379cbc4343636f932615c605b06f24d4a95d7513be97f385b91ce5',
+              'app/src/main/java/ru/codebox/app/ImageViewerActivity.java': 'f651ef667e8bf5130757e537a18cef6cb4e0f7f9c208406a9307ec6538890775',
+              'app/src/main/java/ru/codebox/app/MainActivity.java': 'c9e9081c50a2cdf538587fb1a5b4418b86d857a5c427ada4a781381002704200',
+              'app/src/main/java/ru/codebox/app/ProjectActivity.java': '87c3c2b112c7b896a180a575b8b7e78cbfa5f6c7fdcc51f320d5519b0230a107',
+              'app/src/main/java/ru/codebox/app/ProjectFileManager.java': '8cc539bbc113c9c4828b0e74aa7f8b9724bc0168f4fb645f2dddd241e0d61182',
+              'app/src/main/java/ru/codebox/app/ProjectManager.java': '96af2e1cb018fee76372b2bf5e1cc776d041a56f5be4d9a940c5798ca83de99c',
+              'app/src/main/java/ru/codebox/app/ProjectScreen.java': '6c408a6faa440f2b4d0305ad43665ecb7cdb9f1963cedffc0dc06e4e8ea766b2',
+              'app/src/main/java/ru/codebox/app/ProjectTemplates.java': 'cc99a81ca618b7af73ca217e5f95e535b639eed4a87679abff5f6a837677d44b',
+              'app/src/main/java/ru/codebox/app/ProjectTreeActivity.java': '3977582ee8196d8d357f1d1dd2b49895463ebea6c50cbc063124db924994b664',
+              'app/src/main/java/ru/codebox/app/ProjectTreeManager.java': 'd5669b00af031bb3dfe6df850246504c4a06000ac2214752ee2c2d8ebc3315d8',
+              'app/src/main/jniLibs/arm64-v8a/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
+              'app/src/main/jniLibs/arm64-v8a/libaapt2.so': '188eb2bc9ef1307d704b4f54443da3501ff2b8e45cb1f9854095779ef202675e',
+              'app/src/main/res/drawable/ic_launcher_background.xml': '392d5a4a9637fb255baba5210113710871a6c91b0a3e008d7a49d5214fd4b2ba',
+              'app/src/main/res/drawable/ic_launcher_foreground.xml': 'e1cb580f7a247ee027d4075ea3f4a3d2985660be928990b5205c4ec3316728f5',
+              'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml': '60ebdbb38e922661218f49178e2f0111ff2831120216dac408c94c31e6234326',
+              'app/src/main/res/xml/codebox_file_paths.xml': 'd4292fc40c4423ed0b718802625e0caae6d36a7f32c987e3be8594305765e12a',
+          }
+          expected_result = {
+              'app/build.gradle': '2a2941b08c278bb1b108c39aed75350dc394241e772c1963e4844c6f2cf68c29',
+              'app/libs/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
+              'app/libs/bundletool-patched-1.18.2.jar': 'a896379aed54d1d7728e6b111e5e860f1f7c002ca658e84b4c59b65f0dcad84e',
+              'app/libs/enummapper-candidate.jar': '561914264309885c52f083c9fb556af62b16c4b2a6a8f9f23fb33ae2c74bac46',
+              'app/src/main/AndroidManifest.xml': '938655f40f933b310700da9c06bf26540bfda5d98c80a838c7c6d3c82f8e7b81',
+              'app/src/main/java/ru/codebox/app/CodeBoxAabBuilder.java': 'dddeffdca96aef8e23d2c9817a75438db1301f4e917d98bfd908d996efa6b8ef',
+              'app/src/main/java/ru/codebox/app/CodeBoxAabSigner.java': '38a787a79f809baf2322c70d9cb931fe764fd38d49fcd411ede7c66d88ce36c8',
+              'app/src/main/java/ru/codebox/app/CodeBoxAabValidator.java': '257e34cff2c60ceba290ddf6c3b62ce43eacfbf17b11b21b5ab72e8f7c3c9700',
+              'app/src/main/java/ru/codebox/app/CodeBoxAapt2Compiler.java': 'f9121a02143fb66031aba8ef8b4d01ee81e88bb596868fbddfefc4125dfe2a76',
+              'app/src/main/java/ru/codebox/app/CodeBoxAapt2Inspector.java': 'd93558e6f53408e462ccfdce849c5226ea06e84125776863318104e72692c3e5',
+              'app/src/main/java/ru/codebox/app/CodeBoxAndroidJarInstaller.java': '0b137447c9cf06e170e579de1fa77797ac7c7987c40ea68816994def5bd193de',
+              'app/src/main/java/ru/codebox/app/CodeBoxApkManifestPreparer.java': '3e463799243d2d4e0d26de421cf30e652677f95073a6f5e30f87a7786b26bf77',
+              'app/src/main/java/ru/codebox/app/CodeBoxApkPackager.java': 'c32bbc718d22d6c84713c331035301d265284b64752a6af3f8214ca186ab104d',
+              'app/src/main/java/ru/codebox/app/CodeBoxApkSigner.java': 'af718de7c46488b050b74504ea90b4a6269da4f612ce9e3032ad2c7bc4c2483f',
+              'app/src/main/java/ru/codebox/app/CodeBoxApksBuilder.java': 'f08c9613dd169546302564985009fbe0691b1d64e0edab5e9e4e4c25b7b40536',
+              'app/src/main/java/ru/codebox/app/CodeBoxBuildActivity.java': 'b739b04052f956f6452dbf2ca68fd90d04c7177df1a705ce8efb996268c26b6c',
+              'app/src/main/java/ru/codebox/app/CodeBoxBuildManager.java': 'c03c18c3baaa44188e21b9e1c876fb8a9f9b291761a43e203b392a91c3e18003',
+              'app/src/main/java/ru/codebox/app/CodeBoxBundletoolCompiler.java': '9eaee3c4a47b49536d60e8b4c83e17962185a98072c73d60c7087bdac0dd097e',
+              'app/src/main/java/ru/codebox/app/CodeBoxD8Compiler.java': 'd297d3a3c75de91e715f9d0a69870f4e317549a565e4bf131f17dcf60a418656',
+              'app/src/main/java/ru/codebox/app/CodeBoxD8Inspector.java': '49a54e11cc9f74c7ec19ec0f288816eb353f08cdab306156271a2bd4b3d65aa9',
+              'app/src/main/java/ru/codebox/app/CodeBoxEcjCompiler.java': '73e11afba280d3123edd3921f7fad9a9069ac7914838b524d5fe7c313cbdeda5',
+              'app/src/main/java/ru/codebox/app/CodeBoxJavaCompiler.java': '97633ee1ea44596d509e30fb16be9b1ab0ad5412529c21de235b16d6382a644a',
+              'app/src/main/java/ru/codebox/app/CodeBoxProjectBuildValidator.java': 'f3feb142ea1c1dd0316b00d9f5c12fde2f5a18ac94a19b40e06ff0206f8c77c9',
+              'app/src/main/java/ru/codebox/app/CodeBoxProjectZipExporter.java': '0df952e22aab6ec05f2bee0030f6d65648297007ed840a4da4183fe855858d67',
+              'app/src/main/java/ru/codebox/app/CodeBoxTabletExplorer.java': 'e592b1328f8c907340da3e8daf00743dddb2c358b39ff914ce8c0157c533e439',
+              'app/src/main/java/ru/codebox/app/CodeBoxTheme.java': '2ad31bce823d2fd25d4f86c761f7f30cc56e0d17b4636abffdc6267a38802082',
+              'app/src/main/java/ru/codebox/app/CodeBoxToolchainInspector.java': 'd74e887df3fe3912defb1c3d2da8f3dba5e1c69a4d9176961072066d5640ee17',
+              'app/src/main/java/ru/codebox/app/CodeBoxToolchainInstaller.java': 'a88632495d65a6d9370aabe704f8814d7950b1d1433ba51b534df8a54022f560',
+              'app/src/main/java/ru/codebox/app/CodeEditorActivity.java': '5dd690e36bfb8e35cff60519e1700764421be487caa4a31b1a70690581a5ee0f',
+              'app/src/main/java/ru/codebox/app/CodeLibraryActivity.java': '004412f7944f30f4ca0ea950c32aea52571de7c9b41cf46600188398b21ad276',
+              'app/src/main/java/ru/codebox/app/CodeLibraryManager.java': '90ff23ebb3941e1afc585c12773f1f8214763be102d0efc3348ef5ca87297742',
+              'app/src/main/java/ru/codebox/app/CodeSyntaxHighlighter.java': '0da187d30cdc0902ea0ee68ecd5ac9cf9dd2eacb63a544353e74b0ae6ec35a0a',
+              'app/src/main/java/ru/codebox/app/EditorHistoryManager.java': 'a66a20a725043009c768f9849a2bfb8935d297e446dfae4a1173a130b1837995',
+              'app/src/main/java/ru/codebox/app/EditorToolbar.java': '599281ed4ffa7fe4722181f1fc1410fe1696c5d3d1ddea9e2732d61cd8a0fbeb',
+              'app/src/main/java/ru/codebox/app/FileUtils.java': '113cbb3bb327929d72ca68841cddffccae513b3119cdbecdcb6e0bb2ef42fee4',
+              'app/src/main/java/ru/codebox/app/GradleProjectManager.java': 'eb5157ec3d161134b112f8a9a633188b4e19cfaae7a9748da72cad89e54455e9',
+              'app/src/main/java/ru/codebox/app/GraphicsEditorActivity.java': 'ca244234fa2ac18bd0977f595a0a1e650a069eeaf0d66a592d1d98dd25cddb34',
+              'app/src/main/java/ru/codebox/app/HomeScreen.java': '08536ca54f379cbc4343636f932615c605b06f24d4a95d7513be97f385b91ce5',
+              'app/src/main/java/ru/codebox/app/ImageViewerActivity.java': 'f651ef667e8bf5130757e537a18cef6cb4e0f7f9c208406a9307ec6538890775',
+              'app/src/main/java/ru/codebox/app/MainActivity.java': 'c9e9081c50a2cdf538587fb1a5b4418b86d857a5c427ada4a781381002704200',
+              'app/src/main/java/ru/codebox/app/ProjectActivity.java': '097418316d1353cc4a94127f908d814313f9a0ba0e8265d7f784ff47adfeb48d',
+              'app/src/main/java/ru/codebox/app/ProjectFileManager.java': '8cc539bbc113c9c4828b0e74aa7f8b9724bc0168f4fb645f2dddd241e0d61182',
+              'app/src/main/java/ru/codebox/app/ProjectManager.java': '96af2e1cb018fee76372b2bf5e1cc776d041a56f5be4d9a940c5798ca83de99c',
+              'app/src/main/java/ru/codebox/app/ProjectScreen.java': 'a774d5ac8c7f54232af8ccd047991fea5cdc2cb8a2650aa49c6faddc4a974ceb',
+              'app/src/main/java/ru/codebox/app/ProjectTemplates.java': 'cc99a81ca618b7af73ca217e5f95e535b639eed4a87679abff5f6a837677d44b',
+              'app/src/main/java/ru/codebox/app/ProjectTreeActivity.java': '3977582ee8196d8d357f1d1dd2b49895463ebea6c50cbc063124db924994b664',
+              'app/src/main/java/ru/codebox/app/ProjectTreeManager.java': 'd5669b00af031bb3dfe6df850246504c4a06000ac2214752ee2c2d8ebc3315d8',
+              'app/src/main/jniLibs/arm64-v8a/.gitkeep': '01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b',
+              'app/src/main/jniLibs/arm64-v8a/libaapt2.so': '188eb2bc9ef1307d704b4f54443da3501ff2b8e45cb1f9854095779ef202675e',
+              'app/src/main/res/drawable/ic_launcher_background.xml': '392d5a4a9637fb255baba5210113710871a6c91b0a3e008d7a49d5214fd4b2ba',
+              'app/src/main/res/drawable/ic_launcher_foreground.xml': 'e1cb580f7a247ee027d4075ea3f4a3d2985660be928990b5205c4ec3316728f5',
+              'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml': '60ebdbb38e922661218f49178e2f0111ff2831120216dac408c94c31e6234326',
+              'app/src/main/res/xml/codebox_file_paths.xml': 'd4292fc40c4423ed0b718802625e0caae6d36a7f32c987e3be8594305765e12a',
+          }
+          payload = {
+              'app/src/main/java/ru/codebox/app/ProjectActivity.java': base64.b64encode(zlib.decompress(base64.b64decode(
+                  'eNrtPf1vG8eVv+uv2BCHhrQpWnaToLVi+2iZttXIoiDRSRPbJ6zIlbU1yWV3SX8kFhAnTdOc27i99oDicE2u10NxwOEAx41jx/EH'
+                  '0L+A/BfuL7g/4d57M7M7szuzHxRlu8AxiGjuzuebN+973swN7PYV+7Jj+aNa2+s4W971mj0YLM7Nub2B5w8tu9/xPbeDD2v19tC9'
+                  '6g5vLGpfdh1/eMq1u97lxPu21x86/WFtmb4Sr/vOsHbedxPPvaB2ctTvdJ3Em4HvXXU7jl9rDpy+vdV1lrzuqNcPEgU79tDesgOn'
+                  'tjTyA89PvL/qOtdq55z+yPxmeej0Em+vuZ3LMOpGxx22nOtD0/sVt+/Y/op9wxsZy7Q8OxhGAP+JfdWuuV7ttCvNW37YHA0Ho+HG'
+                  '0HfsXqLAcj/lXbNxve0Mhq7XV9/14eU2tEzNB4Z3MJUrTU3l0dDt1uq+b98INC9WvLYdn0dUY8UNhpp3Z+1gZ8PRvTFU0Bd+3x3U'
+                  '3nMHjf7Qv2F+rUBsbjDa6rptq921g8Ba872fOO2hQHsLFtrpdwJLPJiz+Afa7jo9QO2wzkbbd5w+jdfpO771wRwVHvjuVXvoWMHQ'
+                  'HkI3227f7lpuf2itLS+9tbl8rn6mYR2zXl84vJij+HvLa5tr680fNZZaVOlInkoryyfX6+vvUoXXMips1N9uJHp5Xa205Xldx+5b'
+                  'AM3GdYTw+qjfd/tAA8xtd73+Zetc/cdiMJsn3201NqxjITzxc3hhYcU6AF9HXuNfGaPFBnGwjdXW+jI2B4NdWFjMMQys1Wq26iva'
+                  'gRwpMhClTRyJfnKvJ5vMnlz9fKu5ebq5cqqxvnmqsdY6C1N8bSGzZmP1vLTqb2TiFlVYOtsAZInW/Y1M7KJqJ88vr5yi4t/PU3z5'
+                  '3FpzvaWMLg4JJEnwgzbVKdeHvx7u5kSR9sj3YQMaivBdiSXP2X3gd761Hf1bW5btYNE1+8XH9vfNq47vA//h9bwhlHA61lWg6pbX'
+                  'XwJaMnTKjHXRzJ0KEACx9sFoAIwrLMbe85bxA7QI9o/Vt3sOQAQ4BOOa5UoN/s1eNq4Pfbtc4mPbxKIluQl32yqz+ses/qjbtW7e'
+                  'VNAPP69ggVrPHrZ3nKBculCff8+ef/8S/16Y/+HmpQ8Wqq/9cLdUkUePH5i855dL4z+M74/vje9PPhw/GT8d37fGD8ePJ3es8TN4'
+                  'Ar/HjyYfje/iwOTKgAJusFOOPfWd4cjvR892o8kA9Y71L+NEADDqO9foWTkxSfwA1IivAWqUK1VLQC0oEUCX7L7Xd4FJUQMyEPna'
+                  'KoiX2ZlovErrl6MHXKpX4t1gtTUb8ZnVqTk/HdndoCxar2j7vnnTSrbkBuG/y4mFJPDu+N41mpUkH8DifhktogXrex//3B1/O/4a'
+                  'nj2JL+ruXGyNo33GIJbcgOX4UGNNxjc0NJQkAxG+WG3EZKssTcJy9Ijbc4IARlB2KntFTYU4qDNlz8rDHRdwAf/KCx8AVjCR+G2Q'
+                  'MpOYpLRbazNCoUOSVUAyWFa5bd/Z9p1gh1BeTGVXS7eYqCMYuCBITMYLUPIt4x8L5JqRmX7JxamkNBT8XbM7HWqnttpcbVQVdgS/'
+                  'whcJGJT+98vf/os1/g0Qla/G38Hfp0BNAB3Hdy348xTwEEhLolYNQLux412rByikASILCb62cbb5zmZ9Y7O+1Fpurm6uNt5urOca'
+                  'LPG0rKH+7j+t8R9hVF/Brrk7+WjyS6u+9pZ1yKrXTz6fUSoMO3O0n1t8fzPy/ZBGLNPt5zNolf9nosOfrfHvx4/HzwAVPgSq9KP6'
+                  'OkF4faaDZdsduM7IKbJ5+D7ALjacLskDYZ+WC3/kLYREH5/hFsYCy51yBXm1vDnitMsDTXcJNPQVd8u3kZjrqJQ07BipSu2SUFzX'
+                  '4cmR2+1wUjbLDhVsjXcMAkn7CiejM+1VRbd4twO3fWVK4PL3gjLqcIFQQEEoIW8yqTEO7Bi2JAWRFMmumBAgpLkkw783uc0I2vgJ'
+                  'ynZAhOkFkN6nk1tAMj6GragRBgrJcky4RZUAvxgL5QKvVshhDBU3wknvOkFMaOM1UtoT8hWzPIGOz4RmbaOqJF21Uljtnpof2MOd'
+                  'UjVNcFS6DCXHNaiX7Bs0Bz80TpTZSCo6mShTIiJR3oL1BKYKy4yrC+wAGe4joLS3iTtMbgEfBsILjz4+apWsg5ZWjto1ori6rXPi'
+                  '91TIuieE5OqX75C56Jh2sTj68ckQFr5td92ODUOvXWX/MigIpvWOLy7uA8mkWqNOQGomUVLbMrK8ljsEfYHLIzKHR7GpzuyO83H9'
+                  'zNjaOb7ADBbmcmte4AIWOidHwyHTHaD5J5M70DwohrCfaCUN1YFJlytTSvKl8ReTX5CASGLhM2XCD6fC0gSbfUkQtQidjGgkn4WZ'
+                  'RGbSr+lIY3JbGYjV/tAqQIiY1lCcZqGRqjMob3c9e2jBnh4p4+EcnxOC1o7Tc2pQmkGeldYye05dxDAMs+WtOwhcsQkrAtMSS3TC'
+                  'UvfB5GekqH9He+Hp+Fsk3Q+RYQMgHk9ulxINHI31ZBZT2BLwSSSAQp6MWs++4qBPxISXVK3KC680Vs+0zm6uNFfPVEJaoOldCNpu'
+                  'PwARvEwWILQyVJj9IpCNF9KIBDH3vKHGfqDhsYvxqsiyoSq5QHTF42uG5WuE7ME7LhShrg+SxQhI5cD2kUekzzGwtx1yWuSeJhmR'
+                  'xBDrW4HXHQ0dbjqKmZKSmhK3LcXtLcmmEpIjn/I2VE+Vi/mi0UTMuKUaLqSuzDx6imWVqvMZQwu6uZtXOoQ4ryYgiMPRc7nvfc8K'
+                  'C2fihs5Il8sYZqgEZbGjVIMdDuHCJUK1QAePrhsMQ4tSAhC8mp4RFqTcz+DdM6TXcd6o44+amTBPZC0AgYWNq2qV7aq1VbHmj2tG'
+                  'hsO3Vf3IeuWYtZVtN5XwO97ACWv+MBDVw8kJxAartBEy0lrb6wEyOC1v+XLf850lO0gRJrcUDqx0Fl+rULTt2iiuRQudjcHAYw6V'
+                  'tG+Oho0Eo62AeqB2al2nf1mntqjGzdEAZWXaY2JcVYaHvIHYpNTayDEYXlKVyiwtwopUcOjAAfbigDX+NYhwHwFjfYyWPuCsn4LA'
+                  'eQsFTi6BTj4h8+RDkPgmPweei/aqTxGlQfYjrvwNas0gIN+efCIQ/un4UY13EPbDREdQtqHSN1DqPoqQz0i6vc/6qFo0kO8mv0ST'
+                  'qEXjAKHnqGhi3hLSz+QzGOydcHuhlHCLGsfWvmFjZcLzE2yIxg9a/+RX0B5IDTjgyUeLUru/wp6xllLCmtzBOcJfGCzs7zsW2URv'
+                  'w/yfkCgSDgB+SM2p00L57f74AfwTSsM4oekEcL4ggeYuOSXukaR3j4EIe63qQCH7L0IZaVH/HmHwhC9rBF91rggtdQoCtIAGH7Ph'
+                  'Te7IJbjdBMb6F2jgY1pOnDX1+Z0FT78D6oiyK+CGmPEhvY5y2kN1sD4aej30rNrdLhcXAm5xYgXS+ShxsUjciFU1OpnUcirxM1Wi'
+                  'XQpFN270tryu28ZwknQNOdbL0ONWkAwGQxtGLMBD2qQy3k/JVgi0wLmB1gLZVIcWp7LO8E1GaY9bV13QjJ0O19d4XMubx8smylxA'
+                  'oFE9V55vlUljAUKH8upCcpb83Zv6WAJT+YMHKyJ4RSdCiVFBlww62WONxCdRTJaJjCiRX1gyezVT8Q3NFuEOBloQkXFGyO4x9T3V'
+                  'uW3g8TRdjgvkCAmnPtsJfAHEA0f+IZCRbxid+znsgUdIXNJYT4FpaPcxX/rULTr1pP5Iu/gesUGJ2aIoeQv+uw2Pifc+wNkQE/mM'
+                  'CPTtnLPism97x+12fHLj8umYhV4BjKiOWfadet46YZnJF58iUnI3Y7rArJnuoUNG5jl+rDJPE0/Ttsn9A/eYi+DbfPyzlgpWLgGi'
+                  'QH7YBNot37Gv5F5ntsoo+PIuLixcWtTD6J8FDHRiQ9ViGwd+PQAM5NDTtRMJYPD/59JyAfYyKQqwWzbZPK4ZqCWOOJ9akh8mxh3N'
+                  'esvc0Pl7EgwD211jNhXWRwF+IeruA78oBjJByjGu2Xb7QTkc2gw6QORLiP6AI3EZ+RlJ/ExQp515j9F2Vc6+n0SnUIyhUaeKPRq7'
+                  'A6sdt1urMSezMObf5VqWMuvx3elcTxSqwjwpZWFm204IyCKa23IxJpgLbeJhOR7EQ4UozgAQu+tgqHcZPcTSiMIiZ0E2K7MOtebb'
+                  'P3DehZwOpnvUcnswvUBnqtUUPgc4WMPAZiUIUI49t6759mAQRmPJr8S8RDVekvw6IKqgOp8YRWdQPvJapYrfh4+wb/H7BxVNW9AO'
+                  'BToRPOQxSh4uq8O+jhV0fUVuLwN8VTijihvTCIw1jooaQOK/DWm0IdqEJsgnrC+RcJNhwNADRGrk5EY3GVZddS7bStUvYG8QH4Xx'
+                  'GyvywDEZ4AzI2GSzj/ExIkC97JKpqWPNH0+uNqsDu553ryzO+Varubq51txYbi2/3agYgcn6XOpSlAXv9KreKKfhGzwalm0oGAnt'
+                  'yEpqzbDjoccaKVdq8N3TMhiFPib0ZN2HDJ8JEpL2kaIi+dIw/bGcq7aJJPNI08XMRnYtpxs404/VGPOae6SFauOsqlaplGdmc5lF'
+                  'OA533KDnBkE5R6NGnqaHbR4+p0UjwSIa6bGpyTkb30TbQrfzc/jYgmXkPrTgkgfqA0OEuvA7MRv0nGb7rXjXHJ+s2Ow4UG292Wxp'
+                  'fGcUkY4nbEiyK9UG/csaYnvzZqLgTwa5Czo5S15ztgaljIAtM4QyTW2sAhrTCHxuwF1sxWxbMb40lWUr6RQw+DoN8Ruh0b9QuEve'
+                  '9hP9Ca8CCIGH47syHiMhIzIB3ODayIo5U/3X1CZye8ePxVUY/CPFmseQApQ5PX/2gW25I8/yBbuVEKg8qC1EoKmj1Gbip1H2KNI6'
+                  'Fv4b7GWbpm3KL8ZfTf5RhPcICyGXLB/mMBbm2KCRc9+5DoJTUM4/oKxjG6bzAgVHuJdYNZV7mEtjMG2Qvn9wGIyaXbj0QWn8J246'
+                  'o+D20m669FFm7LFqXdtx2zsVnRisFXG8/rbr9045XWfIaYx5ClMJ8XsPkiuqKytTSuP/HSdo+y7rm3ONdFcQamDKqsjmsL/+Fyr2'
+                  'GcLEQav0V7Jlo+ZLEU3kx8SgultkJFG9msQhH5/Qq9HqSAQX1Y6D9XuiJK3AtEoqC478mplraJTM4fhQtvbSg8kdg6Yp4rSMGCot'
+                  'TCYWw8wu9i/2JVzk8FDGwujIfbLkPpjcqZVmqaYmVeM5s1Vc3dXmTZ3c0BnCeH6tLw9/mJEXQOsV0EqB9ABBMiN9ibZ/y3fCsK3M'
+                  'KlnRf6liz1x+CPxJQsynpfw1lYDDjbPN9VYlSVhnq9w5RXW6uSIaaQ4FMMFBTFRfWu9CQYdyaF8cIgXwXV1VIjc6d2vCyQcIUDGe'
+                  'A9I6NoiwG/0aexpy6I58On5kCVEQuVHEj6QYlZSBv8JGzsW9OZ1tJpxC1YoSc9RWm6ebKyvNdzZXllff2sg5O43MCOPDiCHGYu8B'
+                  'K7iPJwKN402y/ormxLbqY6U66WGFebyrBWnq3r2qu5rAC8mzeDSco2600i6jYom2Nb0wXOhEEmaEvYupms8Z3x4A72NHc+XRTC+6'
+                  '/JZOt/6MQgpMp28zBHVFSJ/Lpva/wwAyclNzifEhBYaxAxTfROQCHmMAFe1Hiql6mIM1xEzwFh2FBdwnJ9ojs2Ngd4ZyB2I6lUU0'
+                  'X8jDVfCgIhkhssyYuS2+aMwS6MJsD+VZmB9nIBpmsC0JFNI0i5yVYc9r/DRwc62xunmquXT+XGO1pTknY3c6S9D5ZSRyvOZSvdU4'
+                  '01x/l+rWT640FP8fFcEddGMAG4i8eocOlAoclTnt+etOMOoOuemkKqUK2r/zM3RGCU/76ffbt6XcZ6niaDXlMjHbmNrYS3CqyRhR'
+                  'HbakV+j32bqaz5SaHIQxZjufsZG5w9JOuQpAyREcsQiN1LGfkFoIQXM4vc7Rl8Q0mZE1SIyD7/Y4+GESPx05wRDNw1XNS6yUfMe3'
+                  'GGbBU8I4xUn1tE7ZekWdyp2wFmMZh6L3GLG13tg4v9LabL6l87ZgdeN5Nv4e8fMUfEcn3/Tnj4xiqTR4bEGim3GjL6WGY3xE7VnF'
+                  'BuKmppalPGn69t9zB+L08zSdxJOxxTsJ7KsObx96mn4ehuwIbA7iVGyi9TwYz1JmcHRnyeJwpPETtvFMcogP5lO3cRxIYSoqq19a'
+                  'bwDnlpn9bHm9PRjAdG2kGYdgSqVk0ZCa8tYbP26t1zdby62VRhpHQpNdTd8iDPl0174ciBZPr9TPbJ5Zr6+2Nt9ZX4bZnl9f3lxr'
+                  'rJ9b3tgAGEgNFJZCEui4uH95B55OPmHnpUNxHzqeKhAstklYOrrzvmuNfHe2eJiofSyWPoT1LacySz3Ux4rLCVdhHpeB5AY8fGrA'
+                  'f3KcN5eMB3yJirKi99+wALfCRDtmN5ZcV5ilJaUqVM7iZ/Pv4gr+z4d/NrW13O+Auuv3YNLDRFSdXBAEmDZw9y30JOExVG0xSYkQ'
+                  'Kmhrx3fsTrmsUdDYUQ8H6Z3NMr7BAi+ac0Sor8JDvKN2m61G7His2dYs90lCEQu8acFjcmELoXXeIcSaB7mVEYKqRaJce8ehHHca'
+                  '1U1NWPGewE2QAdi25rzdkO4ivQU2GpEYoRpNQ+dMHPWb/fNuCvRV62JwmlKyUfAWnaJ1g1PAsHzvhtNBK5MR/3QUI4ZvkcKafIYL'
+                  'VJYywyoRoXIyXqlMOW3i9BEV5Qy+lkc/WKZHnhQO1sTrAusEgRxVKLl4GQgVLPu1ktHrgIATbQriZDL8/Qf3eZGP+AEdHflUOJ9y'
+                  'pfoJsf7GEO17W6Pt7TDIlJ69IRKcXtJXROG1r391bQc3YrncD+P+CGlYHxU6pjt/uMLhV7vmu0Ap2MuqtVC1+oah8vLb3VEy1Z/e'
+                  'shFtZZWCR2IoSxVjlQDJFH41+c34Sc0Caho79sB4F9tzNVhw38W0y7qVFGVg0ZxO0Ox2lrkc1nNZJADv/OAx9OONfw30+hO0M4uT'
+                  'haDIT34hzo5+RyHDaEe7bfGzHEiU/4IO1IdRYjWi0XfFjrder5ViZsoc/F2Fi5qe4lcyc0lGdDOXZAZuPmZnmXBWXwmjxRN21ham'
+                  '+QTdvjVLk3wFrRlsIXBpEhMjLtu9YTgoHhHoV8KdJR4JC63RpBsx8ZB74NJSvPkxLSthpQVDwUPh2AOeXuEYGQvCz0VbNXKJhkGJ'
+                  'GasEGASgGP3VBYcovDcl4LJ41Ihqjo4AgnEFMYnlAZmMAZEnv8CVLpHHP1YmzMbDkYYRuNSeo4xIYu3Sy8dDvptvCVtnQiqJs6Jd'
+                  'IPN8C84DXeFMv1RhppMso6gufdFLaxY9EDOJZlqbFIXp3PK5xmbr3bXGRnVuOm+Doqshk563/fYOLFuKCyGh3+Us6rWHznA+IGZe'
+                  '0soiRqXOBAZJywOd9lRSydujrVlYBKbR8Obye+HMJuhENifK7TWXHtZSUDNU7RsalZDUgg4QP9RJWMiTqhgY9IaMYEOTRvkCMjxn'
+                  'CXv6wGHPdy8jo1pl0eCxSYfCNLt/A83j+GXWM/Ri8E9HDswu26yN0nF2qWI+yPATu2ukdmp5Y22l/u7mav1cI7uV3TwDA+BVpb8V'
+                  '7dl78o0zOL6Sgiz4AZWJlaz1vKtOyzvt+sHQfHA0tpa8aph2vryQKS9rYlfVRtOxWy7LD+sAfjd6g2Eh3C7o/38qp+GI/MyUy15D'
+                  'ezL2RQyIminpkz908ZQEq5S5OHkOVYRadNiwchLC9kvmZFXaKjZWmckifJkMi5l8zvMsKBltRFQmKCyY7Xn8kKV7zkOXMEhPtwQg'
+                  'aXfttlPvdg3M6cJF+Bw6euDExdKbx29evDj4YAk0tO7uJbS3bJZ0IBZ9RbhqQvCwJM+4VKqVCpStlWa2CRC8wGw/5FY99QKH4kiv'
+                  'QCE8o3HcOnxEG9LA14gu1AmImRpHa0bFTHoKegGVROGfEF4T6CehSTj+HF7XhSpOzZqPphD5TufMQklYOjvZTNfdCgrfOyGdCkSp'
+                  '8xA2Ykrwmnk1BQ0DWtnrKKYeAFEveQBiJ2jbUwAWT3toTmbEIxiV2rPbZdpQ3UeUOIwY0PgvVrRO2cdA1DmK8yBmMq4U713pAPvf'
+                  'Pz5KsfdRMNX085pSok1VwGgoPLoxkaNMSkqWj7nglXIxqrGYcMp3KJlTRBXtgPwa15vb5VdrrxqkgADvCzhGdY9bC4YDaxpKBQSp'
+                  'Y0red1Qa5Fw6GS7ecUqvpZIpTZVLKarg602852sB/8kSTRkYRdvudyipNge6S8FyKUf9xQKlnO0nSB9Elg5/XZU4G5LHiFFkEsIE'
+                  'PaqqU0ixGmVSxXjsddiwuVGkczHSkUJI5U/YeIKgzjrXUSJvW0GBxBBALzKN8VmkHaFjEbqygh/WWyyW0yWD3Cmd7HdsM88jE11M'
+                  'I2D6NdLAaWS9LD+lXqwW14vOd5mNZd5gMSvVhj2TNU1l0rF9QVfvtb2BSybyBZ0RQuPRK2iIQH+c7PNDI5EGOeL3dIZevrlUo0S8'
+                  'muRSNFoC+Dz2IQHZP0WJ6smjEh01z+0b1GxIo6vwB4d/eETjJUR20fZGeG3snMlFSO/T3YR6uHB0OXjM2EVocGEljyfvrUwL2Z7y'
+                  'yFdp/G/k9KL8PtotqvPvASe1xv86/o3JSWs4XmRyoBJE8q0pbwJv2jsFmyS40W+Xs6U+sVcNYe+FyV/oMTTAi1hLHmk0cuoBvwNu'
+                  '3fJkkr2v8nMYt/DQeJEB5tjLKVunWKPxk+fEnvl0Xkl/N9vX4YENdjLqbrapXgJuFOam7zTl1oCCGcmmdV0oScpkr/ndWTgq5rJ8'
+                  '0Vo/tEkBjBA5Te7J78PeTfU5SgGufxNuR02E5svhgizgTrw+D4Xn0RWO7nansw9uyNxOQ1OAT+RJVONFX5A7EZ3plCP3E2Z53idX'
+                  'orQbDAGmuV1/oL4lEzFmXDskJ25VTtDGJbcnycQkKXH1LCYFE7i9ibT1OE+t2DnNroDQB3mIq95jia9NbYlJulO2KCfg5o58PN5i'
+                  'akyflZu0iaE3tLsnQTgN1JTaKJPysK2YqpF6VwnLezrt9W962w1Lx5nS8pR3m0TtypdDUIpTo7lRqpMnQyuhmgBLrkythaWsfzfd'
+                  'fjBtgu/dDK3St6/NRKc0qnvUweyVPZUo7kW/I5AA8ZOhAjwqDSpiJ6q1cKp6OOAHI5AxBQftwxsFo1K5qpkadkrtQiUYOwmlICGz'
+                  'nB9Mp0xbACLEjDwcPJiSXALXU5ARplgigwRZZ305Xa3cg2rJVXtL4oD3UXAlnyuItvet1xdAj0ym6k5LLJKSuEKYmBF03HhL/44E'
+                  '/RQAaWJufLZvxPLnsGAm8mWGY0nrWuQ49Pye3XXfRz01R9IURY/JTmutOrokVkWXBER9V54rMjyjlLcfkVojO0lYgpkscUnj9JTg'
+                  'PQUGOf1g5DurnpzGI5hm3WUdPseuvJHjYpOYlBbOVPJVHyqZiVg4VhJ8zrlBADgniT/5VnC6PKsSNPJVSEpnWYlzCK3lTZEre/2M'
+                  '8DqvmzJK9VEUs/NjdwaG58rTwE6K2exGt6IrHPfe5Fg40VU2q5vlYsXDUpTcVmj5Ag5Z2lsapRex2Rgw93OfyYud5eSa6aIJqyu7'
+                  'ckabOqg61cYqidT/LOkTZWb5ZTID1N0Xtm1DNZHaktTEzDxz5Sn8Q7n8RXEz9VxOZGNJhlDoyMkk83hnsrw1KFkX8NXoJGwO9ch/'
+                  'k6eipNVnOH6MogGrrcrsOdxBM958GtfHvVTBntxD0+yX4vsm5/5RzNrRukSQbTVb9ZUXCFnMjfYZpryxyDEjfHLkTb9FssMjOteM'
+                  'Pqa9wLWkLNWRDFfelFAu6upLj2zI/zZleEgE2l0v4Ak1ja7LwkEWoX1uRu7FuIWE+xPDi6+Y1oTs6pvx13TmLN10tFfn2+8j11Pi'
+                  'uFu2SVtABxBPp+u/QOebEiOmsKcAVGE81qi7WBdKH2chZfPz2tU2ZneV8+stbzcMOReNPBME67JbiefkU6V7TRYhft2Kbqi7mfkG'
+                  'Y9CRJMWXDUby0J4zpKZ14rLUIlP5bHW4n+ouIp0u1aJFJTCYsZqwpBnSs84lhJXUgzeK1SJ+4ia9tCuCWS8uvFoh1NpTOtW4GUq+'
+                  'dy8MDKS7zR6Ki/nS1UVDxtKEZc9w5iaaKD8yAhO9+GrVevXQq/HMV2pbsvMDzT/a60bUGj3Ee0CY0j9cqM+/Z8+/f+lo7UBpb+lp'
+                  'fw2Syy2SKT7noLnPQcPuacRkBclLM/OxjrgEmADvhUuo8w4pG00MOIOuOyS4yI47JGt8YbCedZRVr+hOTMIL5UgMJeZRHs7wmIx6'
+                  'E7XWHpFHoDYLzsakr/HDpsaAY0YeVDBX0uOIpTB2fhkj/jPdaJ2w5nFfX7mS6u0L+8j08BXC7i/FEkiefPLyS7evI3YrV2xPbsfc'
+                  'e3vGdn5zkQQW87n8HIZsidzHUSCL3FNymb7r1ShHMEE8Wl7tqmhQJOTOi6kNpzqdZRTJ1xy3qXEsxEdx0qCpxMiEEd1qPOkjykPR'
+                  'cJNGkahv/q8a58dEZ3Sucf19qazybOhO3huP70X0XE/MS1NEcuUzj0aIOmcwUqsvklEeWfhcgETFqrD+eSX2Iwdli2oJPiK6TjJw'
+                  'DHaQyucJdtgvMhhGNGgtEtOEOcSyaHIAmmzKEuxmf24rovLssIJ+jg8o1dIdIPjyNcql1Ew8KSFO7Nhjvw1kDDMVcAxanNOgco/t'
+                  'EnFnqSEqids9wyZNQZuIVaKQ+WyfWirC1CRp46Mjs66oEQOKNM2wzYSryIAYUV2zahGNNBU3CqF87hP80lXbGrwxoLyiYAsISlp1'
+                  'mhLNWLbrSzWZ0qsLsIJy7ETmczuQWczTeRBnouTBTlG2OU1nHgTXnyYh7HJPlxB2+rsKZPsY2e5iBG+6q5VYckvpgik6phYPKcWk'
+                  'ZB9TqY+SAfFPcwG/BNzdfHe8Oplazhb/qLrmQC/8jEkVUZYFcW1J3PF2W87RYLr+Kf8tTuHRIkJM9OkWulEhHm3+nK4c4PIFZfFv'
+                  'iMOiuuheEZt5Y+CYEjte5lHo7ACZQlj5NQF4+6kg8NhSRZ/+2mL3pBrJNG+N7jPN1xwVzWqPblJV2tPR/7Bw3qlgyTRFK0q5ZI68'
+                  'Zom8NctiDM6VD0DHVje2PqFhLaoxwwOcaXlR1lbPVK0frZ3BJCjvOFtrU2VnYutRSjns/P/JmgiYfwPJmvgKX7W7I2OyJuNxRlYr'
+                  'a0RC3qTS6YmYQhejinBUcyY+PUkfLJzSp3zCrVy8WCsDobwJFOYmEq+bSOYqf1fid4zPxZU1oXDuOV+QPukTLgK1nwpVPhC+bTNP'
+                  'LlKDUvadNxZSGqXCSgKJNxYq2XlpdCnw9C6q/qi3RXHXCxoE4C/D/A/sN0sCYcoCEYy2t93r1CtrOT0HRIkS/1B6B1ZhNnkd8keA'
+                  'EaAPimFLNNeY0uHlT1SQlUfneRyUZYe54gkNQuU/69AGxWz17OsiYuv7Cys8STX/Wnw58gq8gCP/v9dfrpY8M/a0yGmQKaPdpo9w'
+                  'K5pjIE8k255zDRDtyJVvIJQbRM4Bgaz7egxASTmgufWLJQuJYpS+nx2ilBL3M00o0m4WxuW/qVV2UuhPPUfwdPY5jke75RJWgzwx'
+                  'OWm32s7gRHxa3MRU17Fc9s6r5h59jtzUI4zMSqnPMMdVzvjhSi1j2qZE5zos0CU510lGImJee+QyJfpeirZPOViWPAGcsExnxaDE'
+                  'Br6v15sptr2TdvuKss4qsHO0EMMThji5a6861xjkpSaYyZJfiSPfHZOzPbrrztyidGdNjgbFxYZKe8lLXHO3h7PdALKGF8zJFzpn'
+                  '7bQ8V5uHtEC+NTjP2dmce2nKq5szYr6KeVZNlzcLa8weppZ9WTKxR5AHGYrVR0OvB4yqjclAtJexSxe68cZ5ijZTu/g2paGcS14s'
+                  'Y/jzIzY4vRWQ2ddYRgw9+uPewgwWXj8QoChAy0TTxUhS/MZHTJvRU4mSuJdRvIpZhjkj2wBK4/RNzCIrAnF37v8AVgP+RA=='
+              ))),
+              'app/src/main/java/ru/codebox/app/ProjectScreen.java': base64.b64encode(zlib.decompress(base64.b64decode(
+                  'eNq9G2uP28bxu3/FRl9KOTre24+4bqCTdBcFugd0ctImCA48aa1jzCNVkro7JzkgzgstkqZNXyiKtkYfaNMPbV03jp3ED6C/gPoL'
+                  '+QX5CZ1Z7pK75FKPS5oDbErcmdnZmdl57WpgdW9YfUr8odn1enTfOzGtweDKuXP24cDzQ2K5Pd+ze/jSrHZD+8gOb17RDjrUD+u2'
+                  '5Xj93HjXc0PqhmaTPXLDfd8aHNjdwKx5jucXD3duDuh1q0uLIXq+dWztO9Tc8K2eDXPV+YscSkhPQrMD/10LbSfIDR/Z9BiJaJfL'
+                  'Bl+A/3Ijx3avT0OzZbvU8lvWTW8YFsHsdn3PccZRQe7GjntWkJJ/1TqyTNsz121pteJlc7tx0qWD0PZcdWwIqzdbXtdCpHOD4b5j'
+                  'd8l127Uc0nWsICA7vvcq7YbALaUuef0cgT8OZoM2fdQHadkBKJb6fBz/joBR4rlrYF5G+Ur29bWB5uUWPUbmC0Y8p0d9zdgG171m'
+                  'qMkW+pKtm6xxUjyGXOxSB5ZNewZ+AYk4VA/X8tz+jk+DQAN6ei4Wl28fWSHlYhWbiFjJbsoDJQJ1+AcVSLYvNmENNphl5+BSG2NQ'
+                  '8VcVRBgZGVjhAX4pGO56QzfMj++Gvu32SXfo+7DbuLFsWYdoTZKpKFZk5ERQyS+4LNlSeGAHpoAlVzOSSyAEKkCoYsvoAeyW9AbG'
+                  'dcezQnJkOUMKkxGfhkPfJTVwgmveSeeAHlIToFIWY8grWWqKLrqeMzx0DZl5ZdyJH1eJCyKVR5J5JCuLgc2Ahts++jILt68hY5kv'
+                  'NNqdZq3akrD4OhzufDTrT3SKPtDgGmSrqzDZBPZr8Gnf8xxqufB0evJ6Emz0gnwl4p1uFcxZwhoQxuAy1A7uwrQGzl0wzoKDoegn'
+                  'TF4nE0vI9nVixNwnZHgAMcQHs95Yr15rdSokebO23arnxXnE/LBGmNlAQ3zYKD1wBijJLvIWCxXBhoEsyBymCF5cqNlx2VElcQ4W'
+                  'FQuATVUI4cNeaDMODLBpzkt+lb0kWk6z0gNqgUsWrxWj5/S0y8i+MCXrNjutvbV2JaEj/pAQSPHlV15fOFlfv3Rh9eL6aoXg5wur'
+                  'y6t1/nlldWmpunya8b6xB4qdmE9hJcLkB6m3knnP+zJQyED2bNqt7XsebmzhASTZwgBqAUNhn1mHxpL3k0GtKceMP8cEbiDBisJ9'
+                  'FhADURU+MdDc6JoXht7hmuVnh7nW8K3WAljYU1jJSaBCxgtXQYgNaEpvGAOP9YbPbbebL21vdRR/mOLxdM7gT7PW2Oo02nsaH5ri'
+                  '7Fi9HiwHd83iUrmCcWNxgT/T71rUVN9GdqeUeXRU/CmaAMiCOeXSl29+VqqQpUsVEvqKx0SorEeE/80Xn2t2Gho4/aI1gBK7woUt'
+                  'nCwvr7O/CoHVapBqcWJfp0HXt1l6aZSi30d3ovvw75NSXi4gThYokEAlp3czfuxYvnXIPNUKlzU8ddNvuzXY2zdE8mAckbnvJbHf'
+                  'FNmnLO1MNN6nTqDdtPGQzgIWGEMX8JMEn8ZUO2QenKlR2gQgwbwyGfA02kwAd4EVSDphFUYRrYbj2AOMo0ZS3pgdf+h2YdtWQ7Ox'
+                  'Vc+vU6iFEdEtKxjuKysrVbfq7e1mney0t59v1DpgrIsgmeuWE8j4Ak1dI/rqxqV6fX29mBOBWWxCMcIkIwKm5paAOf2eO6TuMN1z'
+                  '7/8T99xqTk0INY2WBNzEPScAtdvnd9G96NHoQxI9Gb0ZPYYvn4/eiu6UNOgzbdmM9JDG2Teg4EC7AYMD75hHz02AM8rZYCh4iFkq'
+                  'F8eaHCUpkiDrUs/BXBvarEJMQkcuiWAqRJsCIf8S5PrZ6BZI9m70YPRTMrqlyvtx9LCkp9AMKYgGZ48jHeQkOTjxV/rq9i8/JtFt'
+                  'RvhudA+eD0ZvjT5Q5ipVxuH/4rck+ih6EP07+gL+fwysAVJ0h8B/j6NP8MMDlmI5dAKdv5LoN9HD6AnQeBOoPOA83WH8vNTcmZue'
+                  'p7/9fRyt56ttMk+q1fYEhv5Con/AXLcKyMjskOgusljK0TutEKPH9F8hxwd296CMBqhXCJYDDIZcvQq+mxSrrXtAuze43clBQZmZ'
+                  'gPOhKtHFcUS9AXUx5WvZ+77l35yF7tI4ulK40/Y7JhFfHkd8wDY3YzjbmplEd2VKprWNGIV4Xuv6nblF+5AUHtG1IeS36En/AEb1'
+                  'EL0puE/wdUPH0SGCjzFUHzR//nwMdx72uOWHAQkPoDzzukPweyETCqSttsteH3hBiAmvaGqYApUbUNLsOLBc2KUBZNk/HNIAi8Me'
+                  'JasLK9jWI4F1nTo34d3ApvF0AW9ACXKwreZhU2EZ5LF+h0ixvxMQazCYd+z9gPRsH954fsLFfN6p5nQq6Slu0LLOnivaFPE7I36Y'
+                  '1Vqnub21t73T2Nqrb9eubUJsk2vuGAo8fA0m7AMnArFW7TQ2tts/YKjVtVYjj8UrdKN0fv58KT88GIaNk9C3BMXG9zvt6t5mc7Ox'
+                  '1/nBTmM3DmfFXrkEYoJoxQqHeex+zll+9wAMRuOoFNjX7MEkEA9UFc4FIRRHh6mbOtVKZt2x+oFYxHqrurG30a5udfbajWp971q7'
+                  'ubfTaG82d3dBznJ+59/MbCgR6cwAjVTY2brnt2kwdEIjnrGCNibROSXAMmxRI+kIE5rdqiF2llkmf4+M3sYwA9HnMYRLcMsYgj4H'
+                  'f/1+7KXvjt6H2AQOnMAjG6YePENK5GlCzT6FAB4EVp8q2cBpcZWpuGCJPfQxugr9Ktvf5I03cnp6Kg9uHqIIaGCUXq7OvWTNvfYK'
+                  'fy7MXd575fWFysrl01J5jFR4MH+EAQoicPQQUojifC2trbNL1yuW9ZH57g7acV8BTZtt10TrIFN8EdRt34AkrSQQSmUcqlmu54J1'
+                  'Ojq/LU8g05bnrGgaIZMpo3qeksmY4O2gKBCkkQBkl0A2xi6DxohAMG1cTOzAjLIufoQHvncce6X0RANUclvOFR6hTsDnR5+B5YL3'
+                  'z6pCDSi8X+FTdihyVTSA+apZVvmC5dg9C7gyj+JPiaQylGfPSTN5aT5fxFyvGp/7zGUtrJCa2GvxoorhdrzAViLmbSD/aPRTIA+m'
+                  'XRgzc3FT8SuSZoo9yx9GP2LegqWyT5T1nt1pxMS5Qg9jVKV1jeOw929Q1oxOW/sctsIhWo2tjc5ze63trY2yLj/Q9MOSjluuIyYz'
+                  'kB7C8F2XHtDoWl4pOCoLpmCQqFIjW2iroC+ACeIOjd+sWX7DxU5rL4emcBswaF6TarsiCkRReyz/zHUgd6zwAPuPCr3MapIjrSk4'
+                  'EQWlgjepup1bxNZAWS/EpA1RwKFSx6Z408y5wLsR4w1KiEjR0IB5zsJ+Kh7h1Sy/p5WYGDxTV1PpVQfhTRAzkDIETV3HiLVnkt5K'
+                  '9KfoV9Fvoz9Hf49+Fv0LXBw8bsOLn/HGUabjwpDHHPwEtOu5PchglY1c1i1XaRcVmb7tXvem7EMj6OxdaIE1fQ9anMcmIpxHUa3k'
+                  'RCXgxkhr51p7R8m3ZZzijqIMNaGpuNms1zMZPaxXiF4QmqVXlzgMce6cyGGBjH4CWea9uLRjvZq7KJrFfPsxQf5apqRQkbbOpbgb'
+                  'vKB2gpWVJ6gFhqesn6Hyj1enc17qtPGYGXqDTcvvQ316FXfy6rhdgWgVCVmB9WXfKu31c4W+K9fkmCVz1ySckBE2DgehJhsUiUQ+'
+                  '82MVCby9k8/8ipPwMYVvmiZIK0uqfXZLZkytKtLyPReWU9Im1bPXeLy0O2NVp+ReUjnHGqHfbBWXOW8cmxwpg/vWtOeCADm7O+ZI'
+                  '03tjjiDt/pVychCUfrtYzuOMPfcNhuwGldbvwFyocFgQUIIC78v3PiLRz+M8efRuqaJG5bXWtUYlaaw98wxeshpD7GkS/YWVSF9k'
+                  'CcXRQiXFr2aNp3cb6D1Bq8pS3Gg3Glt5guxG1xiSX93+8ONSfLJfX1mtXV5USYiLX0VZGRAZk2Wlk2kyrOQUmx1BxRc4+F2O9tBl'
+                  'uTTbmZ6rvRmzz8opEbA4DU2WE8NNd0qbgBbH6xSm6XadYY+uQ9oqLDYbGlNgORlMzjcXM+ebmgQQ5UF7vHSMyVVI9hpKcbAbTBfo'
+                  'FsTxE+YFSnDCUIe1Lgt17LAqPZ5dyrCfiWWC20E25qVS0Z5sxTo3Ie8xytpbJsy0hoMeT+CNpLngsM40vhPWNFQTeYyOScr3VBwT'
+                  'y7nkzpApJaHzWQLJIXlGmSZzDypNoxLaueQoBgJPX9JlWMXrxQqZdaLYBciXX2F1VJBdXKamE1xkQ7ICZvr00Dui1bjwVa54CpKB'
+                  'nECwF6ZD3X6oP+VBVllCkb9Oys8wVPhkS+NRJWoyqWf+yI7fsGPxKfb/4kbgE+4BH+hTdXEMC4QyG48XXepDLcHywpGPUYFOFtbz'
+                  'SXojFayDawUb0Dav3zLXWk9z0uXNisRmpAp54EEyYbDzNrn5wB4dz2BZ8YSjXUUTRZkARSBtRctGpvKeCaTs63jkXrrEpZ1+n1z4'
+                  'MoK6qtfupo4fDznfAktYvpCvTBBuBtaTdB3QJt46KaWRGHtrb7NjbgzKixeLb6BMZKTYkzMaZ61bJORs4bK4UCgHHlMlZJ1Ueum9'
+                  'CnXj3mdHGp+R0TtxClRJtu7obWznQ/ZLAOQxJMJ3oJ74AN/dx6+srPiUHSk+wLMRvDWAdwUgV/7x6AN2aQPrDgBAEqNbDO7+6G0U'
+                  '/lLeCiQGp9JBBv7MFW2xLnGGs6oyxc1q8kKhIqUVVSQCRb3ABE/egBn3wmMu4jVBENKtfE1Eyh458CuQuHVvlVImOE03vgzKEKEY'
+                  'wurNKMNiW94x9WtWQI34pxRme3u7kwlWiGtStxe8aENiUDLxALIkzfh8aTz8yaEjg393/nsTEPrxrRB2wqIfM2/gaVFKc2MCxVcD'
+                  'z5XhXz/NINhB8xCrQ0RUhPnrhxNIH/Zkwpul3KVU1Mg7Ja3CxU11MbukLN2d5MzMA7evl9Grg77miEULSAtIHNP9Qalc+COE2LRx'
+                  '/57FRtktugvVpeXat2mnrBpbv7i6sjKLueYq1W/YdJGr5cvVpYv1mSwY0ar1i5frF6ex47QQzVmnpoCe5JvYTYcz+Sap0P52PRR8'
+                  'J/+9D8EQMop3Wf77aPQ+hNH4Ltps/uv7my2kxQLqfSw0sA+lrOgb8mnsLWP7c3a4+Q5E5P9AUgQTj97DlteMTu/53e0tRu4TFulR'
+                  'Avemc4PRb3RJxGyO0fJv9LxjV+Mfk3bO2J5HkvprLU/9LVN8kjRND67Lz5Vma8IJrOm7cF3N+RU/t7qsHmNdniKJ7xacXMk5fJJF'
+                  'MFFBFnc5l0KLVD7NxlK/zrDOkvYLQM0VX2U14CLAJMZcMHg29o0LS2vLDSgC8cv6UqOxXs3eD+4qxwJdzMcm3w7mlSo8i9LL2S/Z'
+                  'LyRdnNWiS/bcyyUaSl2dtu5me4q1ik6QtcBY1Ax+nWvzrtrGT8sy8PEyn8znC0vSnFch/P8psUfSZ67REtxsYr885qcEgFSRUItM'
+                  'bfZr/DkxWz7eCkp/OvM5XuNfyYuXwX29o0CZc0bum+x15gTPu5z77ABFlvvFiQUScqppcCaeesIvZ5SfQGe9WEoEf/2sIaQ20TJk'
+                  '5V9MZxpQUjzDLXwld5FSHDX9DwhEAKY='
+              ))),
+              'app/src/main/java/ru/codebox/app/CodeBoxProjectZipExporter.java': base64.b64encode(zlib.decompress(base64.b64decode(
+                  'eNq1WHtv1EYQ//8+xeb+ADs5zCV9qMo1IBpSKRIQRKoi8ajk2Hu5JT7btdfJBTiJR6tWgopP0FaV+gECakSAEr6C7xt1Znbt8+sS'
+                  'pLYn3cO7M7Pz/M3shbazY29zFiWWE7h8KxhZdhj2Wi0xDINIsnv2rm2JwJrvlVZ8WOoLj1tfw0dc3kuk8Kr0tHZfhLjeOj8/z25G'
+                  'QvKYyQFnYRTc445kTuBL7su4w/xAMttnfCQjm3Hf8YJY+NvMFRHQBdG+xebPt8JkyxMO6wvf9pjj2XHMVsGCr4LRdSXwlgjXRqgC'
+                  'j9iDFoNXGIldW/LZdIbJHoxbilaJj6UtK6fc4HHiSS2yQKpohC9BZRkJdEsjhReALVv78mQCz462eSzRvwUybYBSwSic1SmI7dQk'
+                  'mAVt8SUHIrY0J1vJ9VXrJANWlYpqrSALdhp1G1eN2QoCj1MYHc7deMNz1ykjroihkLFR1SniMon8TBd2gX3W7XbZw4dKD3he6nav'
+                  'sHm22F36VH+V+LMXcBS1RTkVtqrOWcS1cxtCvilxY6pvY5BLAWjykJKIFLfvsq2k34fEXGE+31Nrn2f63e0V1cJquQyygFmKwGfD'
+                  'JJZsizObOCVHn9rRPsNyZEEiY+HyYl1RsdQzWmcxp8w3yFWaocPoyZ2eaYK8KNiL2frGGgQzJD0K3ugzEhBbIt7cH24FcMwV4e8Y'
+                  'mQYyuG7LgWGaWhBpXpBltNM/Jo8nz9J36dv0gKWv0r/TQ1h4kh6z9MPkUXqcHqZv4fGgbU7dSVpGAWDFSm7rNperth/4wrE93Deq'
+                  '9OCgMEGOgnkncqFxc3gKGHc5AyBIXkgzJcvi3ye2FxtIY7YaslGTwSHKCxZEIJLxTQEPJDjfYQukpBXz0I5sOMisF26z+34FB/0F'
+                  'bvoweUp+OwIPHkxegPfSA3iTV0uOZEDyLj1ixPFk8pwB+aPJj7D6quzl8elhLrryI0LdoCuE/s3pqqgqjOlT1Q2tFKOVYU6wAxR9'
+                  'CEuh/CQUScWbsGIA/G9QhDZlxO0hgy6lpVd2DFz7isqWu7UN9ExpUYXdNGsxzHIRQMAZCM+NuA8HZj9VHvVqHP0gUu5XlGw55zCZ'
+                  '7brE1lFrHdZud9COjnJWh3UbBGI4aXvaCFaAcGbYfp+mD8ti167IHZeednkk+vvaEVqXCgPFSUYJ7zX1AlRCt7qSplqWpcFWPRTb'
+                  'XSF9Fep61dBTWQc7JlMZ7XKPS77eXxuJGHqTLtk8mT+uY1SCqqIFQ8sp8KnZEL+x7QKD5QllSFxFIk0E+Zl43oklxiZPocoOoMiP'
+                  'IVLPdflPfkqPsPxVnWlwmDxdZm3AHjwZsOiaPeQlmy9Fkb0fWzE2ClKgAxPUUEMUjI34E+Yzsnd5WUsoCtDh7KtZcbYDdwPhUjLn'
+                  '0K57EXJ2oNrxGGDifTHqsIbC7TROBA340aEW7oLDBh/R3IgOJonFpS8Q0BtBkKbhPGGa+sAckRR7zf/bD17C+zXiLIT7cfq+hLEq'
+                  '4JlCtYiPC5hLPveBAhG1xFBOTSSxcIa3hR8b7Tt32tQkaVn4Lh9t9I2zd7pnTXYBcCbfAvlD8IGI14ahhMba5DlDhXxKxM6cUdxD'
+                  'WzoDKJP2d7cvnbtln7t/d9mab5v/qm8CyDFqSi+Ul/Cgk3wTQqxoBEEdNX29I0FxZQ4sDRKVSQPJwLg5TaimkZN76XH6cvIMCltF'
+                  'mIz4wCY/QG2/geo/UEagkoWz8M7jY/vj9Jn3O1o0yKIFyHtQ5iJrn29Dt2m3iwlCbJCX8hsBmUDKwqAsrwau6AvulpIJr31Qpdfg'
+                  'OqfEE3OBoITtCwtljxB+loOJAvFOyJW4SkuZ3ShJT7OhXWp7wdBy21R1v8AWSw2Fw1RR0Ujdt7i/TZmg3EFPhtlhQ+2UfKfkKFAi'
+                  'CNVut1efTtb9KcAJXwcqG0IKm/kMUlxT9jbNH4h+fn0m2Bug3wwDDxK+BUJc3XnVdQVkza2wc4tNIrPI7OHNvsQF8wfc6c1eZunC'
+                  'StPZ4xMmCUwEzQzna0cDMJQ83bRVcjUSZMFosmBWkf2pSglB4TXeTNL3ODwDXrxQXfWITX6BLvoYkPYYJtcn6WFjzdXNKkwx6BRl'
+                  'Ya+BpHz9vgpyAflGRm0zS6bKqbMLZnxaN9YzHJ1sR1Avu9SI80Z6Wvf08X+dxJfl9KZ6kYGE63BpPRvI6bjSIE5AqBWoZfSanwx5'
+                  'RBeQLy/i30bcd+Mczi6w6T8d6An9VMUNnft61xrY8dUg4mseH+KfUkZjGdVgNOP2EewUq9Ewe5NLikiXvVZvrH6yxJzI0ZbTc5ME'
+                  '8mAs7vM6bszGDrQeuncRIhQWz6rnGTDxX0AFuSFyrCR07Vl4QfY1o0W9mJpX6JaDYuZWdNMCB2zCgrrCowaw8K3tJVwBRE60GjnG'
+                  'TMfMgorfJj8DNrwsXrhfpYfw/RZQ4tb6dQUM+Rm1wWu2IapawBlozSxQKV/WVeGBTeVrHpithOU7hEAzhwxQmwHkHSK8wUBBY0Z2'
+                  '8Ru3xq1/AN3GJgI='
+              ))),
+          }
+          actual = tracked()
+          if actual == expected_result:
+              print('Already restored; no changes necessary.')
+              raise SystemExit(0)
+          if actual not in (expected_current, expected_base):
+              raise SystemExit('STOP: app files differ from both reviewed versions; nothing restored.')
+          subprocess.run(['git','restore','--source=8d8632384b6fbb90a2d463fbc44db4b1d38fb8e4','--staged','--worktree','--','app'],check=True)
+          if tracked() != expected_base:
+              raise SystemExit('STOP: historical source differs from reviewed ZIP.')
+          for n, data in payload.items():
+              pathlib.Path(n).write_bytes(base64.b64decode(data,validate=True))
+          subprocess.run(['git','add','--','app'],check=True)
+          if tracked() != expected_result:
+              raise SystemExit('STOP: final source checksum mismatch.')
+          print('RESTORE_OK: All 53 app files verified against the prepared ZIP.')
+          PYCODE
+          git diff --cached --stat
+      - name: Commit to main without rewriting history
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --cached --quiet; then
+            echo 'No changes to commit.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Restore CodeBox 5 with project ZIP export'
+          git push origin HEAD:main
+          echo 'Source restored. Run the existing Build CodeBox 5 APK workflow manually.'

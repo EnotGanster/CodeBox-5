@@ -1,235 +1,126 @@
 package ru.codebox.app;
 
-import java.io.BufferedInputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.io.OutputStream;
+import java.io.*;
 import java.nio.file.Files;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
+import java.util.*;
+import java.util.zip.*;
 
-/**
- * Экспорт всего Android-проекта в ZIP.
- *
- * В архив записывается содержимое корня проекта:
- * app/, build.gradle, settings.gradle и другие элементы.
- * Лишняя внешняя папка с именем проекта НЕ добавляется.
- *
- * Этот класс не изменяет файлы проекта и не требует
- * разрешений на доступ к общему хранилищу Android.
- *
- * Для сохранения в "Загрузки" ProjectActivity должна
- * получить Uri через ACTION_CREATE_DOCUMENT и передать
- * ContentResolver.openOutputStream(uri) в exportProject().
- */
+/** Writes the project contents, not an extra enclosing directory. */
 public final class CodeBoxProjectZipExporter {
-
-    private static final int BUFFER_SIZE = 32768;
-    private static final int MAX_DEPTH = 100;
-    private static final int MAX_ENTRIES = 50000;
-    private static final long MAX_TOTAL_BYTES =
-            2L * 1024 * 1024 * 1024;
-    private static final long MAX_SINGLE_FILE_BYTES =
-            512L * 1024 * 1024;
-
-    private CodeBoxProjectZipExporter() {
-    }
+    private CodeBoxProjectZipExporter() {}
 
     public static final class Result {
-        public final int files;
-        public final int directories;
-        public final long uncompressedBytes;
-
-        private Result(int files, int directories,
-                       long uncompressedBytes) {
-            this.files = files;
-            this.directories = directories;
-            this.uncompressedBytes = uncompressedBytes;
+        public final int entries;
+        public final long bytes;
+        public final long largestFile;
+        private Result(int entries, long bytes, long largestFile) {
+            this.entries = entries; this.bytes = bytes; this.largestFile = largestFile;
+        }
+        public boolean exceedsOldImportLimits() {
+            return entries > 5000 || bytes > 200L * 1024 * 1024
+                    || largestFile > 50L * 1024 * 1024;
         }
     }
 
-    private static final class Counter {
-        int files;
-        int directories;
+    private static final class State {
         int entries;
-        long totalBytes;
+        long bytes, largestFile;
+        final byte[] buffer = new byte[64 * 1024];
     }
 
-    /**
-     * Вызывать из фонового потока.
-     *
-     * @param projectRoot каталог проекта, например files/projects/CodeBoxTest
-     * @param destination уже открытый поток целевого ZIP
-     * @return число файлов/папок и общий исходный размер
-     * @throws IOException если проект невозможно полностью прочитать,
-     *                     есть символические ссылки или превышен лимит
-     */
-    public static Result exportProject(
-            File projectRoot, OutputStream destination)
-            throws IOException {
-
-        if (projectRoot == null || destination == null) {
-            throw new IOException("Не указаны проект или поток ZIP");
+    /** Destination must be a new temporary file outside the project. */
+    public static Result export(File project, File destination) throws IOException {
+        if (Files.isSymbolicLink(project.toPath())) throw new IOException("Ссылка вместо проекта");
+        File root = project.getCanonicalFile();
+        File output = destination.getCanonicalFile();
+        if (!root.isDirectory() || output.equals(root)
+                || output.getPath().startsWith(root.getPath() + File.separator)) {
+            throw new IOException("Недопустимая папка проекта или путь архива");
         }
-
-        // Проверяем исходную ссылку до канонизации.
-        if (Files.isSymbolicLink(projectRoot.toPath())) {
-            throw new IOException(
-                    "Корень проекта не может быть символической ссылкой");
+        if (Files.isSymbolicLink(destination.toPath())) throw new IOException("Недопустимый путь архива");
+        State state = new State();
+        boolean ok = false;
+        try {
+            try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(output)))) {
+                File[] children = children(root);
+                for (File child : children) add(root, child, "", zip, state, 0);
+                if (state.entries == 0) throw new IOException("Проект пуст");
+            }
+            verify(output, state);
+            ok = true;
+            return new Result(state.entries, state.bytes, state.largestFile);
+        } finally {
+            if (!ok) Files.deleteIfExists(output.toPath());
         }
-
-        File root = projectRoot.getCanonicalFile();
-        if (!root.isDirectory() || !root.canRead()) {
-            throw new IOException("Каталог проекта недоступен");
-        }
-
-        Counter counter = new Counter();
-        String rootPath = root.getCanonicalPath();
-        byte[] buffer = new byte[BUFFER_SIZE];
-
-        try (ZipOutputStream zip =
-                     new ZipOutputStream(destination)) {
-            writeDirectory(root, root, rootPath, zip,
-                    counter, buffer, 0);
-            zip.finish();
-        }
-
-        if (counter.entries == 0) {
-            throw new IOException("Проект не содержит файлов");
-        }
-
-        return new Result(
-                counter.files,
-                counter.directories,
-                counter.totalBytes);
     }
 
-    private static void writeDirectory(
-            File root, File directory, String rootPath,
-            ZipOutputStream zip, Counter counter,
-            byte[] buffer, int depth) throws IOException {
+    private static File[] children(File dir) throws IOException {
+        File[] files = dir.listFiles();
+        if (files == null) throw new IOException("Не удалось прочитать папку: " + dir.getName());
+        Arrays.sort(files, Comparator.comparing(File::getName));
+        return files;
+    }
 
-        if (depth > MAX_DEPTH) {
-            throw new IOException(
-                    "Слишком большая глубина вложенности папок");
+    private static void add(File root, File file, String prefix, ZipOutputStream zip,
+                            State state, int depth) throws IOException {
+        if (depth > 128 || Files.isSymbolicLink(file.toPath())
+                || !file.getCanonicalPath().startsWith(root.getPath() + File.separator)) {
+            throw new IOException("Небезопасный путь: " + file.getName());
         }
-
-        checkSafe(rootPath, directory);
-
-        File[] children = directory.listFiles();
-        if (children == null) {
-            throw new IOException(
-                    "Не удалось прочитать: " + directory.getPath());
+        String name = file.getName();
+        if (name.contains("\\") || name.indexOf('\0') >= 0 || name.trim().isEmpty()
+                || (prefix.isEmpty() && name.matches("^[A-Za-z]:.*"))) {
+            throw new IOException("Недопустимое имя: " + name);
         }
-
-        // Воспроизводимый, предсказуемый порядок файлов.
-        Arrays.sort(children, new Comparator<File>() {
-            @Override
-            public int compare(File a, File b) {
-                return a.getName().compareTo(b.getName());
-            }
-        });
-
-        for (File child : children) {
-            checkSafe(rootPath, child);
-            counter.entries++;
-
-            if (counter.entries > MAX_ENTRIES) {
-                throw new IOException(
-                        "В проекте слишком много элементов");
-            }
-
-            String relative = root.toPath()
-                    .relativize(child.toPath())
-                    .toString()
-                    .replace(File.separatorChar, '/');
-
-            if (relative.length() == 0
-                    || relative.startsWith("/")
-                    || relative.equals("..")
-                    || relative.startsWith("../")
-                    || relative.contains("/../")) {
-                throw new IOException(
-                        "Недопустимый путь в проекте: " + relative);
-            }
-
-            if (child.isDirectory()) {
-                ZipEntry entry = new ZipEntry(relative + "/");
-                entry.setTime(child.lastModified());
-                zip.putNextEntry(entry);
-                zip.closeEntry();
-
-                counter.directories++;
-                writeDirectory(root, child, rootPath,
-                        zip, counter, buffer, depth + 1);
-            } else if (child.isFile()) {
-                long declaredSize = child.length();
-
-                if (declaredSize > MAX_SINGLE_FILE_BYTES) {
-                    throw new IOException(
-                            "Файл больше 512 МБ: " + relative);
+        String path = prefix + name;
+        boolean dir = file.isDirectory();
+        if (!dir && !file.isFile()) throw new IOException("Необычный тип файла: " + path);
+        ZipEntry entry = new ZipEntry(path + (dir ? "/" : ""));
+        entry.setTime(file.lastModified());
+        zip.putNextEntry(entry);
+        state.entries++;
+        if (dir) {
+            zip.closeEntry();
+            for (File child : children(file)) add(root, child, path + "/", zip, state, depth + 1);
+        } else {
+            long length = file.length(), modified = file.lastModified(), copied = 0;
+            try (InputStream in = new BufferedInputStream(new FileInputStream(file))) {
+                int n;
+                while ((n = in.read(state.buffer)) != -1) {
+                    zip.write(state.buffer, 0, n); copied += n;
                 }
+            }
+            if (copied != length || file.length() != length || file.lastModified() != modified) {
+                throw new IOException("Файл изменился при экспорте: " + path);
+            }
+            state.bytes += copied;
+            state.largestFile = Math.max(state.largestFile, copied);
+            zip.closeEntry();
+        }
+    }
 
-                if (declaredSize > MAX_TOTAL_BYTES
-                        - counter.totalBytes) {
-                    throw new IOException(
-                            "Проект больше 2 ГБ");
-                }
-
-                ZipEntry entry = new ZipEntry(relative);
-                entry.setTime(child.lastModified());
-                zip.putNextEntry(entry);
-
-                long fileBytes = 0;
-                try (BufferedInputStream input =
-                             new BufferedInputStream(
-                                     new FileInputStream(child),
-                                     BUFFER_SIZE)) {
-                    int count;
-                    while ((count = input.read(buffer)) != -1) {
-                        fileBytes += count;
-
-                        if (fileBytes > MAX_SINGLE_FILE_BYTES
-                                || count > MAX_TOTAL_BYTES
-                                - counter.totalBytes) {
-                            throw new IOException(
-                                    "Превышен размер экспорта: "
-                                            + relative);
-                        }
-
-                        zip.write(buffer, 0, count);
-                        counter.totalBytes += count;
+    private static void verify(File archive, State state) throws IOException {
+        int count = 0;
+        long total = 0;
+        try (ZipFile zip = new ZipFile(archive)) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                count++;
+                CRC32 crc = new CRC32();
+                long size = 0;
+                try (InputStream in = zip.getInputStream(entry)) {
+                    int n;
+                    while ((n = in.read(state.buffer)) != -1) {
+                        crc.update(state.buffer, 0, n); size += n;
                     }
                 }
-
-                zip.closeEntry();
-                counter.files++;
-            } else {
-                throw new IOException(
-                        "Неподдерживаемый тип файла: " + relative);
+                if (size != entry.getSize() || crc.getValue() != entry.getCrc()) {
+                    throw new IOException("Ошибка проверки ZIP: " + entry.getName());
+                }
+                total += size;
             }
         }
-    }
-
-    private static void checkSafe(
-            String rootPath, File file) throws IOException {
-
-        if (Files.isSymbolicLink(file.toPath())) {
-            throw new IOException(
-                    "Символическая ссылка в проекте: "
-                            + file.getName());
-        }
-
-        String canonical = file.getCanonicalPath();
-        if (!canonical.equals(rootPath)
-                && !canonical.startsWith(
-                        rootPath + File.separator)) {
-            throw new IOException(
-                    "Файл выходит за пределы проекта: "
-                            + file.getName());
-        }
+        if (count != state.entries || total != state.bytes) throw new IOException("ZIP неполный");
     }
 }
